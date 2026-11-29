@@ -1,0 +1,20 @@
+[package]
+name = "pomppu-ui" # name of demon
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# import the daemon so window can see what's happening
+pomppu-core = { path = "../core" }
+# Slint but debloated ish.
+# Particularly, disable X11m software renderer
+slint = { version = "1.19", default-features = false, features = [
+    "compat-1-18",              # API stability apparently
+    "std",                      # Standard library
+    "backend-winit-wayland",    # Wayland windowing only
+    "renderer-femtovg",         # One GPU renderer
+] }
+
+# Compile .slint design files into rust. you do actually need to do this
+[build-dependencies]
+slint-build = "1.19"
