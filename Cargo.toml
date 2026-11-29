@@ -1,11 +1,11 @@
-[package]
-name = "pomppu"
-version = "0.1.0"
-edition = "2024"
+[workspace] # Define as workspace
+resolver = "2" # Modern dependency resolution system
+members = ["core", "ui"] # Two subdirectories/crates
 
-[dependencies]
-slint = "1.9"
-evdev = "0.13"
-
-[build-dependencies]
-slint-build = "1.19"
+# Shared settings for all release builds across entire workspace
+[profile.release]
+opt-level = "z"     # prioritize size over speed
+lto = "fat"         # Perform link-time optimization for removal of dead code
+panic = "abort"     # Stop immediately on panic rather than unwinding
+strip = "symbols"   # Remove debug symbol names from release to save space
+codegen-units = 1   # Compile as single unit so optimizer sees every crack, crevace... it can get its eyes and ears everywhere, amending this filthy, filthy codebase
