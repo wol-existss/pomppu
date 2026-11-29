@@ -1,0 +1,9 @@
+# Define core crates
+[package]
+name = "pomppu-core" # Name of the daemon
+version = "0.1.0" 
+edition = "2021"
+
+# Only evdev is imported to keep the daemon under 1 mb
+[dependencies]
+evdev = "0.13" # For reading raw input events from /dev/input
