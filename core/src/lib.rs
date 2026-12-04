@@ -13,7 +13,7 @@ pub struct InputEvent {
 // The debouncing mode!
 #[derive(Debug, Clone, Copy)]
 pub enum DebounceMode {
-    Standard, // zero latency key supression
+    Standard,   // zero latency key suppression
     Aggressive, // Locks key for whole threshold duration for broken switches
 }
 
@@ -32,7 +32,7 @@ impl Debouncer {
         Self {
             last_release: HashMap::new(),
             last_press: HashMap::new(),
-            bounce_threshold_us: (bounce_ms * 1_000) as u128, 
+            bounce_threshold_us: (bounce_ms * 1_000) as u128,
             mode,
         }
     }
@@ -40,7 +40,7 @@ impl Debouncer {
     // returns true if event is real, false if it's chatter
     pub fn process(&mut self, event: &InputEvent) -> bool {
         match event.value {
-            1 => { // when the key is down
+            1 => { // Key Down
                 match self.mode {
                     DebounceMode::Standard => {
                         if let Some(&last_up_time) = self.last_release.get(&event.code) {
@@ -62,12 +62,28 @@ impl Debouncer {
                 self.last_press.insert(event.code, event.timestamp_us);
                 true // it's not a pomppu!
             }
-            0 => { // key up
+            0 => { // Key Up
                 // Remember when so the next pomppu can be caught
                 self.last_release.insert(event.code, event.timestamp_us);
                 true
             }
-            _ => true, // repeats and others pass
+            2 => { // Repeat events
+                // In Standard mode: repeats are always fine (kernel only sends after valid press)
+                // In Aggressive mode: block repeats within the lockout window
+                match self.mode {
+                    DebounceMode::Standard => true,
+                    DebounceMode::Aggressive => {
+                        if let Some(&last_down_time) = self.last_press.get(&event.code) {
+                            let gap = event.timestamp_us.saturating_sub(last_down_time);
+                            if gap < self.bounce_threshold_us {
+                                return false;
+                            }
+                        }
+                        true
+                    }
+                }
+            }
+            _ => true, // Unknown values pass through safely
         }
     }
 }
@@ -78,20 +94,21 @@ mod tests {
 
     #[test]
     fn it_eats_chatter() {
-        let mut debouncer = Debouncer::new(15, DebounceMode::Standard); // 15 ms threshold for now
+        let mut debouncer = Debouncer::new(15, DebounceMode::Standard);
 
-        // press and relelalslelase
+        // press and release
         let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
         let release = InputEvent { code: 35, value: 0, timestamp_us: 1_100_000 };
 
         assert!(debouncer.process(&press));
         assert!(debouncer.process(&release));
 
-        // A fake bounce 5 ms later, which should be eaten (?)
+        // A fake bounce 5 ms later, which should be eaten
         let bounce = InputEvent { code: 35, value: 1, timestamp_us: 1_105_000 };
         assert!(!debouncer.process(&bounce));
 
-        let real_press = InputEvent { code: 35, value: 1, timestamp_us: 1_300_000};
+        // Real second press 200 ms later, should go through
+        let real_press = InputEvent { code: 35, value: 1, timestamp_us: 1_300_000 };
         assert!(debouncer.process(&real_press));
     }
 
@@ -99,8 +116,8 @@ mod tests {
     fn aggressive_blocks_rapid_taps() {
         let mut debouncer = Debouncer::new(50, DebounceMode::Aggressive);
 
-        let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1000 };
-        let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1020 };
+        let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1_020_000 };
 
         assert!(debouncer.process(&press1));
         assert!(!debouncer.process(&press2));
