@@ -2,8 +2,7 @@
 // Do not call slint in this file.
 
 use std::collections::HashMap;
-
-use serde::Deserialize
+use serde::Deserialize; 
 
 //      CONFIG
 // Look for global section of file
@@ -20,7 +19,7 @@ pub struct KeyConfig {
     pub threshold_ms: Option<u64>,
 }
 
-// master container for wwhole file
+// master container for whole file
 #[derive(Debug, Deserialize, Clone)]
 pub struct PomppuConfig {
     pub global: GlobalConfig,
@@ -30,13 +29,13 @@ pub struct PomppuConfig {
 
 impl PomppuConfig {
     pub fn load() -> Result<Self, Box<dyn std::error::Error>> {
-        // Get userr config dir
+        // Get user config dir
         let mut path = dirs::config_dir()
-            .ok_or("Pomppu could not find the userr config directory!")?;
+            .ok_or("Pomppu could not find the user config directory!")?;
 
-        // append app folderr and thhe file name
+        // append app folder and the file name
         path.push("pomppu");
-        path.push("pomppu.wol")
+        path.push("pomppu.wol"); 
 
         // Read file
         // Don't crash if it isn't there!
@@ -55,7 +54,7 @@ impl Default for PomppuConfig {
     fn default() -> Self {
         Self {
             global: GlobalConfig {
-                mode: "Standardd".to_string(),
+                mode: "Standard".to_string(),
                 threshold_ms: 15,
             },
             keys: HashMap::new(),
@@ -78,35 +77,65 @@ pub enum DebounceMode {
     Aggressive, // Locks key for whole threshold duration for broken switches
 }
 
+impl DebounceMode {
+    pub fn from_str(s: &str) -> Self {
+        match s {
+            "Aggressive" => DebounceMode::Aggressive,
+            _ => DebounceMode::Standard, // Default to standard if undefined
+        }
+    }
+}
+
 // ye olde braintangles
 
 pub struct Debouncer {
     last_release: HashMap<u16, u128>,
     last_press: HashMap<u16, u128>,
-    // Length of a bounce in microseconds
-    bounce_threshold_us: u128,
-    mode: DebounceMode,
+    config: PomppuConfig, // Holds the config, of course
 }
 
 impl Debouncer {
-    pub fn new(bounce_ms: u64, mode: DebounceMode) -> Self {
+
+    fn effective_settings(&self, code: u16) -> (DebounceMode, u128) {
+        let global_mode = DebounceMode::from_str(&self.config.global.mode);
+        let global_threshold = (self.config.global.threshold_ms as u128) * 1_000;
+
+        // Check if particular key has an override
+        if let Some(key_config) = self.config.keys.get(&code) {
+            let mode = key_config.mode
+                .as_deref()
+                .map(DebounceMode::from_str)
+                .unwrap_or(global_mode);
+
+            let threshold = key_config.threshold_ms
+                .map(|ms| (ms as u128) * 1_000)
+                .unwrap_or(global_threshold);
+
+            return (mode, threshold);
+        }
+
+        (global_mode, global_threshold)
+    }
+
+    pub fn new(config: PomppuConfig) -> Self {
         Self {
             last_release: HashMap::new(),
             last_press: HashMap::new(),
-            bounce_threshold_us: (bounce_ms * 1_000) as u128,
-            mode,
+            config,
         }
     }
 
     // returns true if event is real, false if it's chatter
     pub fn process(&mut self, event: &InputEvent) -> bool {
+        let (mode, threshold_us) = self.effective_settings(event.code);
+
         match event.value {
             1 => { // Key Down
-                match self.mode {
+                match mode {
                     DebounceMode::Standard => {
                         if let Some(&last_up_time) = self.last_release.get(&event.code) {
                             let gap = event.timestamp_us.saturating_sub(last_up_time);
-                            if gap < self.bounce_threshold_us {
+                            if gap < threshold_us {
                                 return false; // it's a... pomppu. pass
                             }
                         }
@@ -114,7 +143,7 @@ impl Debouncer {
                     DebounceMode::Aggressive => {
                         if let Some(&last_down_time) = self.last_press.get(&event.code) {
                             let gap = event.timestamp_us.saturating_sub(last_down_time);
-                            if gap < self.bounce_threshold_us {
+                            if gap < threshold_us {
                                 return false;
                             }
                         }
@@ -131,12 +160,12 @@ impl Debouncer {
             2 => { // Repeat events
                 // Std: repeats are always fine (kernel only sends after valid press)
                 // Aggr: block repeats within the lockout window
-                match self.mode {
+                match mode {
                     DebounceMode::Standard => true,
                     DebounceMode::Aggressive => {
                         if let Some(&last_down_time) = self.last_press.get(&event.code) {
                             let gap = event.timestamp_us.saturating_sub(last_down_time);
-                            if gap < self.bounce_threshold_us {
+                            if gap < threshold_us {
                                 return false;
                             }
                         }
@@ -153,9 +182,20 @@ impl Debouncer {
 mod tests {
     use super::*;
 
+    
+    fn test_config(threshold_ms: u64, mode_str: &str) -> PomppuConfig {
+        PomppuConfig {
+            global: GlobalConfig {
+                mode: mode_str.to_string(),
+                threshold_ms,
+            },
+            keys: HashMap::new(),
+        }
+    }
+
     #[test]
     fn it_eats_chatter() {
-        let mut debouncer = Debouncer::new(15, DebounceMode::Standard);
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
 
         // press and release
         let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
@@ -175,7 +215,7 @@ mod tests {
 
     #[test]
     fn aggressive_blocks_rapid_taps() {
-        let mut debouncer = Debouncer::new(50, DebounceMode::Aggressive);
+        let mut debouncer = Debouncer::new(test_config(50, "Aggressive"));
 
         let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
         let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1_020_000 };
