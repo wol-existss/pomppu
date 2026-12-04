@@ -68,8 +68,8 @@ impl Debouncer {
                 true
             }
             2 => { // Repeat events
-                // In Standard mode: repeats are always fine (kernel only sends after valid press)
-                // In Aggressive mode: block repeats within the lockout window
+                // Std: repeats are always fine (kernel only sends after valid press)
+                // Aggr: block repeats within the lockout window
                 match self.mode {
                     DebounceMode::Standard => true,
                     DebounceMode::Aggressive => {
