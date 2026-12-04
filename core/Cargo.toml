@@ -7,3 +7,5 @@ edition = "2021"
 # Only evdev is imported to keep the daemon under 1 mb
 [dependencies]
 evdev = "0.13" # For reading raw input events from /dev/input
+serde = "1.0.229"
+toml = "1.2.3"
