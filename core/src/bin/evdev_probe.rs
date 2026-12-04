@@ -1,5 +1,8 @@
-use evdev::{Device, EventSummary};
+use evdev::{Device, EventType};
+use evdev::uinput::VirtualDeviceBuilder;
+
 use std::time::UNIX_EPOCH;
+
 use pomppu_core::{Debouncer, DebounceMode, InputEvent};
 
 fn main() -> std::io::Result<()> {
@@ -31,36 +34,40 @@ fn main() -> std::io::Result<()> {
     let mut debouncer = Debouncer::new(1000, mode);
     println!("mode: {:?} | threshold: 50ms", mode);
 
+    // Physical keyboard is processed by pomppu
+    device.grab()?;
+
+    // Create a virtual keyboard
+
+    let mut virtual_kb = VirtualDeviceBuilder::new()?
+        .name("Pomppu Virtual HID Device")
+        .with_keys(device.supported_keys().unwrap())?
+        .build()?;
+
     loop {
         for event in device.fetch_events()? {
-            if let EventSummary::Key(_, key, value) = event.destructure() {
+
+            if event.event_type() == EventType::KEY {
                 let micros = event.timestamp()
                     .duration_since(UNIX_EPOCH)
                     .unwrap()
                     .as_micros();
 
                 let input_event = InputEvent {
-                    code: key.0,            // key.0 extracts thhe raw u16 code
-                    value: value as i32,    // cast from evdev's type to i32
-                    timestamp_us: micros,   // already u128 us
+                    code: event.code(),
+                    value: event.value(),
+                    timestamp_us: micros,
                 };
 
                 // ask if event is real or a... pomppu
                 let is_real = debouncer.process(&input_event);
 
-                let action = match value {
-                    0 => "up",
-                    1 => "down",
-                    2 => "repeat",
-                    _ => "?",
-                };
-                let status = if is_real {
-                    "pass"
-                } else {
-                    "pomppu, rejected"
-                };
+                if is_real {
+                    virtual_kb.emit(&[event])?;
+                }
 
-                print!("{status} {micros} {key:?} {action}");
+            } else {
+                virtual_kb.emit(&[event])?;
             }
         }
     }
