@@ -3,6 +3,67 @@
 
 use std::collections::HashMap;
 
+use serde::Deserialize
+
+//      CONFIG
+// Look for global section of file
+#[derive(Debug, Deserialize, Clone)]
+pub struct GlobalConfig {
+    pub mode: String,
+    pub threshold_ms: u64,
+}
+
+// look for [keys] section
+#[derive(Debug, Deserialize, Clone)]
+pub struct KeyConfig {
+    pub mode: Option<String>,
+    pub threshold_ms: Option<u64>,
+}
+
+// master container for wwhole file
+#[derive(Debug, Deserialize, Clone)]
+pub struct PomppuConfig {
+    pub global: GlobalConfig,
+    #[serde(default)]
+    pub keys: HashMap<u16, KeyConfig>,
+}
+
+impl PomppuConfig {
+    pub fn load() -> Result<Self, Box<dyn std::error::Error>> {
+        // Get userr config dir
+        let mut path = dirs::config_dir()
+            .ok_or("Pomppu could not find the userr config directory!")?;
+
+        // append app folderr and thhe file name
+        path.push("pomppu");
+        path.push("pomppu.wol")
+
+        // Read file
+        // Don't crash if it isn't there!
+        if !path.exists() {
+            println!("Config not found at {:?}, falling back to defaults!", path);
+            return Ok(Self::default());
+        }
+
+        let content = std::fs::read_to_string(&path)?;
+        let config: PomppuConfig = toml::from_str(&content)?;
+        Ok(config)
+    }
+}
+
+impl Default for PomppuConfig {
+    fn default() -> Self {
+        Self {
+            global: GlobalConfig {
+                mode: "Standardd".to_string(),
+                threshold_ms: 15,
+            },
+            keys: HashMap::new(),
+        }
+    }
+}
+
+//      INPUTS
 #[derive(Debug, Clone)]
 pub struct InputEvent {
     pub code: u16,
