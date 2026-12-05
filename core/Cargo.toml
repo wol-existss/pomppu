@@ -10,3 +10,4 @@ dirs = "7.0.0"
 evdev = "0.13" # For reading raw input events from /dev/input
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
+udev = "0.9.3"
