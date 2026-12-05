@@ -10,6 +10,22 @@ use serde::Deserialize;
 pub struct GlobalConfig {
     pub mode: String,
     pub threshold_ms: u64,
+
+    // Defaults to system if not specified in file
+    #[serde(default = "default_device_mode")]
+    pub device_mode: String,
+
+    // Defaults to ["keyboarrd" if unspecirfied
+    #[serde(default = "default_system_types")]
+    pub system_types: Vec<String>,
+}
+
+fn default_device_mode() -> String {
+    "system".to_string()
+}
+
+fn default_system_types() -> Vec<String> {
+    vec!["keyboard".to_string()]
 }
 
 // look for [keys] section
@@ -19,12 +35,22 @@ pub struct KeyConfig {
     pub threshold_ms: Option<u64>,
 }
 
+#[derive(Debug, Deserialize, Clone)]
+pub struct DeviceConfig {
+    pub mode: Option<String>,
+    pub threshold_ms: Option<u64>,
+}
+
 // master container for whole file
 #[derive(Debug, Deserialize, Clone)]
 pub struct PomppuConfig {
     pub global: GlobalConfig,
+
     #[serde(default)]
     pub keys: HashMap<u16, KeyConfig>,
+
+    #[serde(default)]
+    pub devices: HashMap<String, DeviceConfig>,
 }
 
 impl PomppuConfig {
@@ -56,8 +82,11 @@ impl Default for PomppuConfig {
             global: GlobalConfig {
                 mode: "Standard".to_string(),
                 threshold_ms: 15,
+                device_mode: "system".to_string(),
+                system_types: vec!["keyboard".to_string()],
             },
             keys: HashMap::new(),
+            devices: HashMap::new(),
         }
     }
 }
@@ -182,14 +211,17 @@ impl Debouncer {
 mod tests {
     use super::*;
 
-    
+    // Helper function to easily build a config for our tests
     fn test_config(threshold_ms: u64, mode_str: &str) -> PomppuConfig {
         PomppuConfig {
             global: GlobalConfig {
                 mode: mode_str.to_string(),
                 threshold_ms,
+                device_mode: "system".to_string(),
+                system_types: vec!["keyboard".to_string()],
             },
             keys: HashMap::new(),
+            devices: HashMap::new(),
         }
     }
 
