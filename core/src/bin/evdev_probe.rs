@@ -1,8 +1,9 @@
 use evdev::{Device, EventType};
-use evdev::uinput::VirtualDeviceBuilder;
+use evdev::uinput::VirtualDevice;
 use std::time::UNIX_EPOCH;
 
-use pomppu_core::{Debouncer, DebounceMode, InputEvent, PomppuConfig};
+// Import pomppu
+use pomppu_core::{Debouncer, InputEvent, PomppuConfig};
 
 fn main() -> std::io::Result<()> {
     // List devices if no arg provided
@@ -30,7 +31,7 @@ fn main() -> std::io::Result<()> {
     device.grab()?;
 
     // Create a virtual keyboard
-    let mut virtual_kb = VirtualDeviceBuilder::new()?
+    let mut virtual_kb = VirtualDevice::builder()?
         .name("Pomppu Virtual HID Device")
         .with_keys(device.supported_keys().unwrap())?
         .build()?;
@@ -43,18 +44,28 @@ fn main() -> std::io::Result<()> {
                     .unwrap()
                     .as_micros();
 
+                //
                 let input_event = InputEvent {
                     code: event.code(),
                     value: event.value(),
                     timestamp_us: micros,
                 };
 
-                // ask if event is real or a... pomppu
-                let is_real = debouncer.process(&input_event);
+                // Return a list of events and not a tofu
+                let output_events = debouncer.process(&input_event);
 
-                if is_real {
-                    virtual_kb.emit(&[event])?;
+                // List empty: chatter
+                // 1 evemnt: normal press/keystroke
+                // 2 events: SOCD consisting of synthetic release and new press
+                if !output_events.is_empty() {
+                    // Convert pomppu events back into evdev events
+                    let mut evdev_events = Vec::new();
+                    for out in output_events {
+                        evdev_events.push(evdev::InputEvent::new(EventType::KEY.0, out.code, out.value));
+                    }
+                    virtual_kb.emit(&evdev_events)?;
                 }
+                //
             } else {
                 virtual_kb.emit(&[event])?;
             }
