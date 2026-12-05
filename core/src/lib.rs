@@ -1,7 +1,7 @@
 // pomppu-core: filter and backend stuff goes here!
 // Do not call slint in this file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use serde::Deserialize; 
 
 //      CONFIG
@@ -15,7 +15,7 @@ pub struct GlobalConfig {
     #[serde(default = "default_device_mode")]
     pub device_mode: String,
 
-    // Defaults to ["keyboarrd" if unspecirfied
+    // Defaults to ["keyboard"] if unspecified
     #[serde(default = "default_system_types")]
     pub system_types: Vec<String>,
 }
@@ -41,10 +41,29 @@ pub struct DeviceConfig {
     pub threshold_ms: Option<u64>,
 }
 
+// the SOCD (opposite keys) section
+#[derive(Debug, Deserialize, Clone)]
+pub struct SocdConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    
+    #[serde(default = "default_socd_pairs")]
+    pub pairs: Vec<[u16; 2]>,
+}
+
+fn default_true() -> bool { true }
+fn default_socd_pairs() -> Vec<[u16; 2]> {
+    // WASD/Arrow keys
+    vec![[30, 32], [17, 31], [105, 106], [103, 108]]
+}
+
 // master container for whole file
 #[derive(Debug, Deserialize, Clone)]
 pub struct PomppuConfig {
     pub global: GlobalConfig,
+
+    #[serde(default)]
+    pub socd: SocdConfig,
 
     #[serde(default)]
     pub keys: HashMap<u16, KeyConfig>,
@@ -85,8 +104,18 @@ impl Default for PomppuConfig {
                 device_mode: "system".to_string(),
                 system_types: vec!["keyboard".to_string()],
             },
+            socd: SocdConfig::default(),
             keys: HashMap::new(),
             devices: HashMap::new(),
+        }
+    }
+}
+
+impl Default for SocdConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            pairs: default_socd_pairs(),
         }
     }
 }
@@ -110,7 +139,7 @@ impl DebounceMode {
     pub fn from_str(s: &str) -> Self {
         match s {
             "Aggressive" => DebounceMode::Aggressive,
-            _ => DebounceMode::Standard, // Default to standard if undefined
+            _ => DebounceMode::Standard, // Default to standard if undefined or somethings
         }
     }
 }
@@ -121,15 +150,37 @@ pub struct Debouncer {
     last_release: HashMap<u16, u128>,
     last_press: HashMap<u16, u128>,
     config: PomppuConfig, // Holds the config, of course
+    active_keys: HashSet<u16>,
+    socd_map: HashMap<u16, u16>, // Quick lookup for opposing keys
 }
 
 impl Debouncer {
+
+    pub fn new(config: PomppuConfig) -> Self {
+        let mut socd_map = HashMap::new();
+
+        // build fast map one time (per-exec)
+        if config.socd.enabled {
+            for pair in &config.socd.pairs {
+                socd_map.insert(pair[0], pair[1]);
+                socd_map.insert(pair[1], pair[0]);
+            }
+        }
+
+        Self {
+            last_release: HashMap::new(),
+            last_press: HashMap::new(),
+            config,
+            active_keys: HashSet::new(),
+            socd_map,
+        }
+    }
 
     fn effective_settings(&self, code: u16) -> (DebounceMode, u128) {
         let global_mode = DebounceMode::from_str(&self.config.global.mode);
         let global_threshold = (self.config.global.threshold_ms as u128) * 1_000;
 
-        // Check if particular key has an override
+        // Check if the particular key has an override
         if let Some(key_config) = self.config.keys.get(&code) {
             let mode = key_config.mode
                 .as_deref()
@@ -146,63 +197,72 @@ impl Debouncer {
         (global_mode, global_threshold)
     }
 
-    pub fn new(config: PomppuConfig) -> Self {
-        Self {
-            last_release: HashMap::new(),
-            last_press: HashMap::new(),
-            config,
-        }
-    }
-
-    // returns true if event is real, false if it's chatter
-    pub fn process(&mut self, event: &InputEvent) -> bool {
+    // returns a list of events to emit. empty list = chatter!
+    // Return list of events to emit--empty list = chatter!
+    pub fn process(&mut self, event: &InputEvent) -> Vec<InputEvent> {
         let (mode, threshold_us) = self.effective_settings(event.code);
 
         match event.value {
             1 => { // Key Down
-                match mode {
+                // Debounce Check
+                let is_chatter = match mode {
                     DebounceMode::Standard => {
                         if let Some(&last_up_time) = self.last_release.get(&event.code) {
-                            let gap = event.timestamp_us.saturating_sub(last_up_time);
-                            if gap < threshold_us {
-                                return false; // it's a... pomppu. pass
-                            }
-                        }
+                            event.timestamp_us.saturating_sub(last_up_time) < threshold_us
+                        } else { false }
                     }
                     DebounceMode::Aggressive => {
                         if let Some(&last_down_time) = self.last_press.get(&event.code) {
-                            let gap = event.timestamp_us.saturating_sub(last_down_time);
-                            if gap < threshold_us {
-                                return false;
-                            }
-                        }
+                            event.timestamp_us.saturating_sub(last_down_time) < threshold_us
+                        } else { false }
+                    }
+                };
+
+                if is_chatter { return vec![]; } // it's a... pomppu. pass
+
+                let mut events_to_emit = Vec::new();
+
+                // SOCD Check
+                if let Some(&opposite_code) = self.socd_map.get(&event.code) {
+                    if self.active_keys.contains(&opposite_code) {
+                        // Synthesize a release for the old key first
+                        events_to_emit.push(InputEvent {
+                            code: opposite_code,
+                            value: 0,
+                            timestamp_us: event.timestamp_us,
+                        });
+                        self.active_keys.remove(&opposite_code);
                     }
                 }
+
+                // Accept new key
                 self.last_press.insert(event.code, event.timestamp_us);
-                true // it's not a pomppu!
+                self.active_keys.insert(event.code);
+                events_to_emit.push(event.clone());
+                
+                events_to_emit // it's not a pomppu!
             }
             0 => { // Key Up
                 // Remember when so the next pomppu can be caught
                 self.last_release.insert(event.code, event.timestamp_us);
-                true
+                self.active_keys.remove(&event.code);
+                vec![event.clone()]
             }
             2 => { // Repeat events
                 // Std: repeats are always fine (kernel only sends after valid press)
                 // Aggr: block repeats within the lockout window
-                match mode {
-                    DebounceMode::Standard => true,
+                let is_chatter = match mode {
+                    DebounceMode::Standard => false,
                     DebounceMode::Aggressive => {
                         if let Some(&last_down_time) = self.last_press.get(&event.code) {
-                            let gap = event.timestamp_us.saturating_sub(last_down_time);
-                            if gap < threshold_us {
-                                return false;
-                            }
-                        }
-                        true
+                            event.timestamp_us.saturating_sub(last_down_time) < threshold_us
+                        } else { false }
                     }
-                }
+                };
+                
+                if is_chatter { vec![] } else { vec![event.clone()] }
             }
-            _ => true, // Unknown values pass through safely
+            _ => vec![event.clone()], // unknown inputs pass
         }
     }
 }
@@ -211,7 +271,7 @@ impl Debouncer {
 mod tests {
     use super::*;
 
-    // Helper function to easily build a config for our tests
+    // Helper function for easily building testing config
     fn test_config(threshold_ms: u64, mode_str: &str) -> PomppuConfig {
         PomppuConfig {
             global: GlobalConfig {
@@ -220,6 +280,7 @@ mod tests {
                 device_mode: "system".to_string(),
                 system_types: vec!["keyboard".to_string()],
             },
+            socd: SocdConfig::default(),
             keys: HashMap::new(),
             devices: HashMap::new(),
         }
@@ -233,16 +294,16 @@ mod tests {
         let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
         let release = InputEvent { code: 35, value: 0, timestamp_us: 1_100_000 };
 
-        assert!(debouncer.process(&press));
-        assert!(debouncer.process(&release));
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&release).len(), 1);
 
         // A fake bounce 5 ms later, which should be eaten
         let bounce = InputEvent { code: 35, value: 1, timestamp_us: 1_105_000 };
-        assert!(!debouncer.process(&bounce));
+        assert!(debouncer.process(&bounce).is_empty());
 
         // Real second press 200 ms later, should go through
         let real_press = InputEvent { code: 35, value: 1, timestamp_us: 1_300_000 };
-        assert!(debouncer.process(&real_press));
+        assert_eq!(debouncer.process(&real_press).len(), 1);
     }
 
     #[test]
@@ -252,7 +313,28 @@ mod tests {
         let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
         let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1_020_000 };
 
-        assert!(debouncer.process(&press1));
-        assert!(!debouncer.process(&press2));
+        assert_eq!(debouncer.process(&press1).len(), 1);
+        assert!(debouncer.process(&press2).is_empty());
+    }
+    
+    #[test]
+    fn socd_resolves_opposites() {
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+        
+        // Press A key (30)
+        let a_down = InputEvent { code: 30, value: 1, timestamp_us: 1_000_000 };
+        let events = debouncer.process(&a_down);
+        assert_eq!(events.len(), 1);
+
+        // Press D key (32) while holding A
+        // should emit [A_up, D_Down]
+        let d_down = InputEvent { code: 32, value: 1, timestamp_us: 1_500_000 };
+        let events = debouncer.process(&d_down);
+        
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].code, 30); // First event is synthetic A up
+        assert_eq!(events[0].value, 0);
+        assert_eq!(events[1].code, 32); // Second event is real D down
+        assert_eq!(events[1].value, 1);
     }
 }
