@@ -92,13 +92,13 @@ impl PomppuConfig {
         // If the file does not exist, write a fresh default cfg
         if !path.exists() {
             let default_content = r#"
-            [global]
-            mode = "Standard"
-            threshold_ms = 15
+[global]
+mode = "Standard"
+threshold_ms = 15
 
-            [socd]
-            enabled = false
-            pairs = [[30, 32], [17, 31], [105, 106], [102, 108]]
+[socd]
+enabled = false
+pairs = [[30, 32], [17, 31], [105, 106], [102, 108]]
             "#;
 
             std::fs::write(&path, default_content)?;
