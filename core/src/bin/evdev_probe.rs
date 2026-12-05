@@ -14,6 +14,21 @@ fn main() -> std::io::Result<()> {
         return Ok(());
     }
 
+    if std::env::args().any(|arg| arg == "--reset") {
+        let mut path = dirs::config_dir()
+            .ok_or(std::io::Error::new(std::io::ErrorKind::NotFound, "Could not find configuration directory!"))?;
+
+        path.push("pomppu");
+
+        if path.exists() {
+            std::fs::remove_dir_all(&path)?;
+            println!("Permanently wiped config folder!");
+        }
+
+        println!("Pomppu has reverted to factory defaults at its master's cruel hand.");
+        return Ok(());
+    }
+
     // Open the specified device
     let path = std::env::args().nth(1).unwrap();
     let mut device = Device::open(&path)?;

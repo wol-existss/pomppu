@@ -81,6 +81,13 @@ impl PomppuConfig {
         // append app folder and the file name
         path.push("pomppu");
         path.push("pomppu.wol"); 
+        // Build dir if it exists not!
+        if !path.exists() {
+            std::fs::create_dir_all(&path)?;
+            println!("Created pomppu directory at {:?}", path);
+        }
+
+        path.push("pomppu.wol");
 
         // Read file
         // Don't crash if it isn't there!
