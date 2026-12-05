@@ -8,9 +8,28 @@ use pomppu_core::{Debouncer, InputEvent, PomppuConfig};
 fn main() -> std::io::Result<()> {
     // List devices if no arg provided
     if std::env::args().nth(1).is_none() {
-        for (path, device) in evdev::enumerate() {
-            println!("{}  {}", path.display(), device.name().unwrap_or("?"));
+        println!("#--scanning for keyboardwn!--#");
+
+        if let Ok(mut enumerator) = udev::Enumerator::new() {
+            let _ = enumerator.match_subsystem("input");
+
+            if let Ok(devices) = enumerator.scan_devices() {
+                for device in devices {
+                    // Check if OS tagged dev as a kb
+                    let is_keyboard = device.property_value("ID_INPUT_KEYBOARD")
+                        .map(|val| val == "1")
+                        .unwrap_or(false);
+
+                    if is_keyboard {
+                        // Get /dev/input[...] path!
+                        if let Some(node) = device.devnode() {
+                            println!("  - {}", node.display());
+                        }
+                    }
+                }
+            }
         }
+
         return Ok(());
     }
 
