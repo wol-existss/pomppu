@@ -21,9 +21,12 @@ fn main() -> std::io::Result<()> {
                         .unwrap_or(false);
 
                     if is_keyboard {
-                        // Get /dev/input[...] path!
                         if let Some(node) = device.devnode() {
-                            println!("  - {}", node.display());
+                            let name = evdev::Device::open(node)
+                                .map(|d| d.name().unwrap_or("Unknown").to_string())
+                                .unwrap_or_else(|_| "Locked".to_string());
+
+                            println!("  - {} ({})", node.display(), name);
                         }
                     }
                 }
