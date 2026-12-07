@@ -71,7 +71,7 @@ fn main() -> std::io::Result<()> {
             "system" => {
                 // A real keyboard needs letter keys, check!
                 device.supported_keys()
-                    .map(|keys| keys.iter().any(|code| (16..=58).contains(&code)))
+                    .map(|keys| keys.iter().any(|keycode| (16..=58).contains(&keycode.code())))
                     .unwrap_or(false)
             }
             "selected" => {
