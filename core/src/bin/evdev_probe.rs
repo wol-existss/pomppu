@@ -58,7 +58,7 @@ fn main() -> std::io::Result<()> {
     }
 
     // Load the configuration
-    let config == PomppuConfig::load().unwrap_or_default();
+    let config = PomppuConfig::load().unwrap_or_default();
     println!("Config loaded! Global mode: {}, Device Mode: {}",
              config.global.mode, config.global.device_mode);
 
