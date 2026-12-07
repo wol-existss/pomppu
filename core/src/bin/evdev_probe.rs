@@ -1,4 +1,4 @@
-use evdev::{Device, EventType, Key};
+use evdev::{Device, EventType};
 use evdev::uinput::VirtualDevice;
 use std::time::UNIX_EPOCH;
 
