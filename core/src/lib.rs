@@ -18,7 +18,10 @@ pub struct GlobalConfig {
     // Defaults to ["keyboard"] if unspecified
     #[serde(default = "default_system_types")]
     pub system_types: Vec<String>,
+
 }
+
+
 
 fn default_device_mode() -> String {
     "system".to_string()
@@ -52,10 +55,13 @@ pub struct SocdConfig {
 }
 
 fn default_true() -> bool { true }
+
 fn default_socd_pairs() -> Vec<[u16; 2]> {
     // WASD/Arrow keys
     vec![[30, 32], [17, 31], [105, 106], [103, 108]]
 }
+
+
 
 // master container for whole file
 #[derive(Debug, Deserialize, Clone)]
@@ -95,7 +101,8 @@ impl PomppuConfig {
 [global]
 mode = "Standard"
 threshold_ms = 15
-
+# https://github.com/torvalds/linux/blob/master/include/uapi/linux/input-event-codes.h
+# best we can do for now :sob:
 [socd]
 enabled = false
 pairs = [[30, 32], [17, 31], [105, 106], [102, 108]]
