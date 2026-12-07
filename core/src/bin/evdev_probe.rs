@@ -69,8 +69,10 @@ fn main() -> std::io::Result<()> {
     for (path, device) in evdev::enumerate() {
         let should_grab = match config.global.device_mode.as_str() {
             "system" => {
-                // A real keyboard needs the letter a amirariarriarh
-                device.supported_keys().map_or(false, |keys| keys.contains(Key::KEY_A))
+                // A real keyboard needs letter keys, check!
+                device.supported_keys()
+                    .map(|keys| keys.iter().any(|code| (16..=58).contains(&code)))
+                    .unwrap_or(false)
             }
             "selected" => {
                 // Check if device's name matches a key in [devices] ssegment of the config
