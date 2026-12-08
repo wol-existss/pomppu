@@ -394,4 +394,21 @@ mod tests {
         assert_eq!(debouncer.process(&press).len(), 1);
         assert_eq!(debouncer.process(&repeat).len(), 1); // should pass in standard
     }
+    #[test]
+    fn per_key_mode_override() {
+        let mut config = test_config(50, "Standard");
+        config.keys.insert(35, KeyConfig {
+            mode: Some("Aggressive".to_string()),
+            threshold_ms: None,
+        });
+
+        let mut debouncer = Debouncer::new(config);
+
+        let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1_020_000 }; // rapide
+
+        assert_eq!(debouncer.process(&press1).len(), 1);
+        assert!(debouncer.process(&press2).is_empty()); // Aggressive blocks rapid press
+    }
+    #[test]
 }
