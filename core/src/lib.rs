@@ -113,13 +113,6 @@ pairs = [[30, 32], [17, 31], [105, 106], [102, 108]]
             return Ok(Self::default());
         }
 
-        // Read file
-        // Don't crash if it isn't there!
-        if !path.exists() {
-            println!("Config not found at {:?}, falling back to defaults!", path);
-            return Ok(Self::default());
-        }
-
         let content = std::fs::read_to_string(&path)?;
         let config: PomppuConfig = toml::from_str(&content)?;
         Ok(config)
