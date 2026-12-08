@@ -341,6 +341,7 @@ impl Debouncer {
     }
 }
 
+// Tests/checks!
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,7 +363,13 @@ mod tests {
 
     #[test]
     fn it_eats_chatter() {
-        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+        pub fn new(config: PomppuConfig) -> Self {
+            Self{
+                last_release: HashMap::new(),
+                last_press: HashMap::new(),
+                config,
+            }
+        }
 
         // press and release
         let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
