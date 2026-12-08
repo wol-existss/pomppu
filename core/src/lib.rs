@@ -368,4 +368,15 @@ mod tests {
         assert_eq!(events[1].code, 32); // Second event is real D down
         assert_eq!(events[1].value, 1);
     }
+
+    #[test]
+    fn releases_always_pass_through() {
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let release = InputEvent { code: 35, value: 0, timestamp_us: 1_100_000};
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&release).len(), 1);
+    }
 }
