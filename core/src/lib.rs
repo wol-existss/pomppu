@@ -384,4 +384,14 @@ mod tests {
         assert!(debouncer.process(&early_repeat).is_empty()); // blocked
         assert_eq!(debouncer.process(&late_repeat).len(), 1); // passes
     }
+    #[test]
+    fn standard_always_passes_repeats() {
+        let mut debouncer = Debouncer::new(test_config(50, "standard"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_010_000 }; // 10 ms thhis time
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&repeat).len(), 1); // should pass in standard
+    }
 }
