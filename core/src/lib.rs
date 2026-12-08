@@ -410,5 +410,12 @@ mod tests {
         assert_eq!(debouncer.process(&press1).len(), 1);
         assert!(debouncer.process(&press2).is_empty()); // Aggressive blocks rapid press
     }
+
     #[test]
+    fn unknown_values_pass_through() {
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+
+        let weird = InputEvent { code: 35, value: 3, timestamp_us: 1_000_000};
+        assert_eq!(debouncer.process(&weird).len(), 1);
+    }
 }
