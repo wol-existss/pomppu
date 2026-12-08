@@ -372,6 +372,7 @@ mod tests {
         assert_eq!(debouncer.process(&press).len(), 1);
         assert_eq!(debouncer.process(&release).len(), 1);
     }
+
     #[test]
     fn aggressive_blocks_repeats_within_threshold() {
         let mut debouncer = Debouncer::new(test_config(50, "Aggressive"));
@@ -384,6 +385,7 @@ mod tests {
         assert!(debouncer.process(&early_repeat).is_empty()); // blocked
         assert_eq!(debouncer.process(&late_repeat).len(), 1); // passes
     }
+
     #[test]
     fn standard_always_passes_repeats() {
         let mut debouncer = Debouncer::new(test_config(50, "standard"));
@@ -394,6 +396,27 @@ mod tests {
         assert_eq!(debouncer.process(&press).len(), 1);
         assert_eq!(debouncer.process(&repeat).len(), 1); // should pass in standard
     }
+
+    #[test]
+    fn per_key_threshold_override() {
+        let mut config = test_config(15, "Standard");
+        config.keys.insert(35, KeyConfig {
+            mode: None,
+            threshold_ms: Some(100), // override just trhis key
+        });
+
+        let mut debouncer = Debouncer::new(config);
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let release = InputEvent { code: 35, value: 0, timestamp_us: 1_050_000 };
+        let bounce = InputEvent { code: 35, value: 1, timestamp_us: 1_080_000 }; // 30 ms after release
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&release).len(), 1);
+        // 30ms < 100ms override threshold, it should be eaten
+        assert!(debouncer.process(&bounce).is_empty());
+    }
+
     #[test]
     fn per_key_mode_override() {
         let mut config = test_config(50, "Standard");
