@@ -113,13 +113,6 @@ pairs = [[30, 32], [17, 31], [105, 106], [102, 108]]
             return Ok(Self::default());
         }
 
-        // Read file
-        // Don't crash if it isn't there!
-        if !path.exists() {
-            println!("Config not found at {:?}, falling back to defaults!", path);
-            return Ok(Self::default());
-        }
-
         let content = std::fs::read_to_string(&path)?;
         let config: PomppuConfig = toml::from_str(&content)?;
         Ok(config)
@@ -367,5 +360,85 @@ mod tests {
         assert_eq!(events[0].value, 0);
         assert_eq!(events[1].code, 32); // Second event is real D down
         assert_eq!(events[1].value, 1);
+    }
+
+    #[test]
+    fn releases_always_pass_through() {
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let release = InputEvent { code: 35, value: 0, timestamp_us: 1_100_000};
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&release).len(), 1);
+    }
+
+    #[test]
+    fn aggressive_blocks_repeats_within_threshold() {
+        let mut debouncer = Debouncer::new(test_config(50, "Aggressive"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let early_repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_020_000 }; // 20 miliseconndes
+        let late_repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_060_000 }; // 60 mililleisecondes
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert!(debouncer.process(&early_repeat).is_empty()); // blocked
+        assert_eq!(debouncer.process(&late_repeat).len(), 1); // passes
+    }
+
+    #[test]
+    fn standard_always_passes_repeats() {
+        let mut debouncer = Debouncer::new(test_config(50, "standard"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_010_000 }; // 10 ms thhis time
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&repeat).len(), 1); // should pass in standard
+    }
+
+    #[test]
+    fn per_key_threshold_override() {
+        let mut config = test_config(15, "Standard");
+        config.keys.insert(35, KeyConfig {
+            mode: None,
+            threshold_ms: Some(100), // override just trhis key
+        });
+
+        let mut debouncer = Debouncer::new(config);
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let release = InputEvent { code: 35, value: 0, timestamp_us: 1_050_000 };
+        let bounce = InputEvent { code: 35, value: 1, timestamp_us: 1_080_000 }; // 30 ms after release
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert_eq!(debouncer.process(&release).len(), 1);
+        // 30ms < 100ms override threshold, it should be eaten
+        assert!(debouncer.process(&bounce).is_empty());
+    }
+
+    #[test]
+    fn per_key_mode_override() {
+        let mut config = test_config(50, "Standard");
+        config.keys.insert(35, KeyConfig {
+            mode: Some("Aggressive".to_string()),
+            threshold_ms: None,
+        });
+
+        let mut debouncer = Debouncer::new(config);
+
+        let press1 = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let press2 = InputEvent { code: 35, value: 1, timestamp_us: 1_020_000 }; // rapide
+
+        assert_eq!(debouncer.process(&press1).len(), 1);
+        assert!(debouncer.process(&press2).is_empty()); // Aggressive blocks rapid press
+    }
+
+    #[test]
+    fn unknown_values_pass_through() {
+        let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+
+        let weird = InputEvent { code: 35, value: 3, timestamp_us: 1_000_000};
+        assert_eq!(debouncer.process(&weird).len(), 1);
     }
 }
