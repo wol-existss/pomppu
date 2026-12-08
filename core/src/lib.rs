@@ -372,4 +372,16 @@ mod tests {
         assert_eq!(debouncer.process(&press).len(), 1);
         assert_eq!(debouncer.process(&release).len(), 1);
     }
+    #[test]
+    fn aggressive_blocks_repeats_within_threshold() {
+        let mut debouncer = Debouncer::new(test_config(50, "Aggressive"));
+
+        let press = InputEvent { code: 35, value: 1, timestamp_us: 1_000_000 };
+        let early_repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_020_000 }; // 20 miliseconndes
+        let late_repeat = InputEvent { code: 35, value: 2, timestamp_us: 1_060_000 }; // 60 mililleisecondes
+
+        assert_eq!(debouncer.process(&press).len(), 1);
+        assert!(debouncer.process(&early_repeat).is_empty()); // blocked
+        assert_eq!(debouncer.process(&late_repeat).len(), 1); // passes
+    }
 }
