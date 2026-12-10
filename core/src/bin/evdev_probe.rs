@@ -2,7 +2,7 @@ use evdev::{Device, EventType};
 use evdev::uinput::VirtualDevice;
 use std::time::UNIX_EPOCH;
 
-use pomppu_core::{Debouncer, InputEvent, PomppuConfig};
+use pomppu_core::{Debouncer, InputEvent, PomppuConfig, SocdCleaner};
 
 fn main() -> std::io::Result<()> {
     // Firstly, CLI flags that perform quick tasks
@@ -109,6 +109,12 @@ fn main() -> std::io::Result<()> {
 
     let mut debouncer = Debouncer::new(config.clone());
 
+    let mut socd_cleaner = if config.socd.enabled {
+        Some(SocdCleaner::new(&config.socd))
+    } else {
+        None
+    };
+
     // AT LAST the main event loop
     loop {
         for event in device.fetch_events()? {
@@ -124,15 +130,39 @@ fn main() -> std::io::Result<()> {
                     timestamp_us: micros,
                 };
 
-                let output_events = debouncer.process(&input_event);
+                // The followingg only operate if the thread exists //
+                // Otherwise, if it's not in the config, it won't run//
 
-                if !output_events.is_empty() {
+                // Start with the raw phhyhsiucal event
+                let mut current_events = vec![input_event];
+
+                // debouncer
+                let mut debounced_events = Vec::new();
+                for evt in current_events {
+                    debounced_events.extend(debouncer.process(&evt));
+                }
+                current_events = debounced_events;
+
+                // SOCD cleaner
+                if let Some(socd) = &mut socd_cleaner {
+                    let mut cleaned = Vec::new();
+                    for evt in current_events {
+                       cleaned.extend(socd.process(&evt));
+                    }
+                    current_events = cleaned;
+                }
+
+                // Whatever ssurvived gets emitted!
+                let final_events = current_events;
+
+                if !final_events.is_empty() {
                     let mut evdev_events = Vec::new();
-                    for out in output_events {
+                    for out in final_events {
                         evdev_events.push(evdev::InputEvent::new(EventType::KEY.0, out.code, out.value));
                     }
                     virtual_kb.emit(&evdev_events)?;
                 }
+
             } else {
                 virtual_kb.emit(&[event])?;
             }
