@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use pomppu_core::{
     Debouncer, GlobalConfig, InputEvent, KeyConfig, PomppuConfig, SocdCleaner, SocdConfig,
-}
+};
 
 fn test_config(threshold_ms: u64, mode_str: &str) -> PomppuConfig {
     PomppuConfig {
@@ -52,22 +52,26 @@ fn aggressive_blocks_rapid_taps() {
 
 #[test]
 fn socd_resolves_opposites() {
-    let mut debouncer = Debouncer::new(test_config(15, "Standard"));
+    // Construct config
+    let config = test_config(15, "Standard");
+
+    // Pass a reference to just socd part of conf
+    let mut socd = SocdCleaner::new(&config.socd);
 
     // Press A key (30)
     let a_down = InputEvent { code: 30, value: 1, timestamp_us: 1_000_000 };
-    let events = debouncer.process(&a_down);
+    let events = socd.process(&a_down);
     assert_eq!(events.len(), 1);
 
     // Press D key (32) while holding A
     // should emit [A_up, D_Down]
     let d_down = InputEvent { code: 32, value: 1, timestamp_us: 1_500_000 };
-    let events = debouncer.process(&d_down);
+    let events = socd.process(&d_down);
 
     assert_eq!(events.len(), 2);
-    assert_eq!(events[0].code, 30); // First event is synthetic A up
+    assert_eq!(events[0].code, 30); // First event: synthetic A up
     assert_eq!(events[0].value, 0);
-    assert_eq!(events[1].code, 32); // Second event is real D down
+    assert_eq!(events[1].code, 32); // Second event: real D down
     assert_eq!(events[1].value, 1);
 }
 
