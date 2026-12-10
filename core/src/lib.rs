@@ -8,6 +8,7 @@ pub mod config;
 pub mod events;
 pub mod debouncer;
 pub mod socd;
+mod unified;
 
 // Re-export the main types for other crates so they don't need config:pomppasd;falskjdnf
 // Slint shouldn't be here either
