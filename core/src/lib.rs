@@ -3,7 +3,7 @@
 // It has since beeen split up into various useules
 // This is to make the addition and useification of useules easier!
 
-// pomppu-core: backkennd useules
+// pomppu-core: backkennd modules
 pub mod config;
 pub mod events;
 pub mod debouncer;
